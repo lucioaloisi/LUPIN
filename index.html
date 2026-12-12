@@ -123,7 +123,7 @@ function strip(geo,s){
  const f=x=>{while(par[x]!==x){par[x]=par[par[x]];x=par[x]}return x};
  for(let i=0;i<I.length;i+=3){const a=f(I[i]);par[f(I[i+1])]=a;par[f(I[i+2])]=a}
  const bb=new Map();
- for(let i=0;i<n;i++){const r=f(i);let b=bb.get(r);if(!b)bb.set(r,b={c:0,mn:[9,9,9],mx:[-9,-9,-9]});b.c++;for(let k=0;k<3;k++){const v=P.getComponent(i,k);if(v<b.mn[k])b.mn[k]=v;if(v>b.mx[k])b.mx[k]=v}}
+ for(let i=0;i<n;i++){const r=f(i);let b=bb.get(r);if(!b)bb.set(r,b={c:0,mn:[9,9,9],mx:[-9,-9,-9]});b.c++;const q=[P.getX(i),P.getY(i),P.getZ(i)];for(let k=0;k<3;k++){const v=q[k];if(v<b.mn[k])b.mn[k]=v;if(v>b.mx[k])b.mx[k]=v}}
  const kill=new Set();
  bb.forEach((b,r)=>{const c=b.mn.map((v,k)=>(v+b.mx[k])/2),e=b.mx.map((v,k)=>v-b.mn[k]);
   if(b.c<130&&Math.abs(c[0])>.17&&e[0]<.1&&e[1]<.14&&e[2]<.14&&Math.abs(c[1]-s.wy)<.06&&(Math.abs(c[2]-s.zf)<.07||Math.abs(c[2]-s.zr)<.07))kill.add(r)});
@@ -209,6 +209,6 @@ function loop(t){requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 Lobby.start(async function(pl){const m=document.createElement('div');m.textContent='Carico le auto…';m.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#10131a;color:#fff;font:24px system-ui;z-index:9';document.body.appendChild(m);
- try{await ready;}catch(e){m.textContent='Non trovo lupin.glb, zenigata.glb e ruote.glb: devono stare nella stessa cartella di questo file (e va aperto dal sito, non dal disco).';return;}
+ try{await ready;}catch(e){console.error(e);m.textContent='Errore nel caricamento delle auto: '+(e&&e.message||e);return;}
  m.remove();cars=pl.map(mkCar);ui();});
 </script></body></html>
