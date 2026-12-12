@@ -297,7 +297,8 @@ const TREES=[],CELLS=new Map();
   inst(l,farG[k==='pine'?1:0],farM[k==='pine'?1:0],'far',false)});
 }
 /* si disegna solo ciò che è vicino alla telecamera */
-function cull(cam,near,grass){const d=cam.getWorldDirection(new V3());CELLS.forEach(c=>{const dx=c.x-cam.position.x,dz=c.z-cam.position.z,l=Math.hypot(dx,dz),seen=l<110||(dx*d.x+dz*d.z)/l>.2,n=seen&&l<near;
+let VIEW=600; /* = fine della foschia: la sagoma semplice non si vede mai */
+function cull(cam,near,grass){const d=cam.getWorldDirection(new V3());CELLS.forEach(c=>{const dx=c.x-cam.position.x,dz=c.z-cam.position.z,l=Math.hypot(dx,dz),seen=l<150||dx*d.x+dz*d.z>-90,n=seen&&l<near+80;
  c.near.forEach(m=>m.visible=n);c.far.forEach(m=>m.visible=seen&&!n&&l<600);c.grass.forEach(m=>m.visible=seen&&l<grass)})}
 /* ===== foglie che cadono e polvere ===== */
 function leafOneTex(){const W=64,Hh=96,cv=document.createElement('canvas');cv.width=W;cv.height=Hh;const q=cv.getContext('2d');
@@ -481,7 +482,7 @@ function mirror(c,x,y,cw,ch){
  const first=!c.rt;if(first){c.rt=new THREE.WebGLRenderTarget(400,120);c.rt.texture.encoding=THREE.sRGBEncoding}
  /* con 3-4 giocatori lo specchietto si aggiorna un frame sì e uno no */
  if(first||cars.length<3||(frame+cars.indexOf(c))%2){
- back.position.set(c.x,c.y+2.6,c.z);back.lookAt(c.x-Math.sin(c.yaw)*20,c.y+1.4,c.z-Math.cos(c.yaw)*20);around(c,back);cull(back,70,0);dMat.uniforms.k.value=h*2.3;
+ back.position.set(c.x,c.y+2.6,c.z);back.lookAt(c.x-Math.sin(c.yaw)*20,c.y+1.4,c.z-Math.cos(c.yaw)*20);around(c,back);cull(back,VIEW,0);dMat.uniforms.k.value=h*2.3;
  c.root.visible=false;R.shadowMap.autoUpdate=false;R.setRenderTarget(c.rt);R.render(sc,back);R.setRenderTarget(null);R.shadowMap.autoUpdate=true;c.root.visible=true;}
  MQ.material.map=c.rt.texture;
  R.setViewport(mx-5,my-5,w+10,h+10);R.setScissor(mx-5,my-5,w+10,h+10);R.setClearColor(0x17181c);R.clear();
@@ -560,7 +561,7 @@ function arrows(L){const lup=cars.find(c=>c.p.car===0);if(!lup)return;const dir=
 let t0=0,frame=0,slow=0,count=0;
 /* se il computer arranca abbasso da solo la qualità: prima la risoluzione, poi le ombre */
 function guard(ms){if(ms>250)return;slow+=ms;if(++count<120)return;const avg=slow/count;slow=count=0;if(avg<26)return;
- const pr=R.getPixelRatio();if(pr>.75){R.setPixelRatio(Math.max(.75,pr-.25));R._w=0}else sun.castShadow=false;}
+ const pr=R.getPixelRatio();if(pr>.75){R.setPixelRatio(Math.max(.75,pr-.25));R._w=0}else if(sun.castShadow)sun.castShadow=false;else VIEW=Math.max(300,VIEW-100);}
 function loop(t){requestAnimationFrame(loop);
  const ms=t-t0,dt=Math.min(.033,ms/1000||0);t0=t;if(!cars.length)return;frame++;guard(ms);
  const T=t/1000,ph=Math.sin(T*14);
@@ -572,10 +573,14 @@ function loop(t){requestAnimationFrame(loop);
  updateLeaves(dt);updateDust(dt);updateDeb(dt);
  const L=layout();soundStep(T);arrows(L);if(R._w!==L.W||R._h!==L.H){R.setSize(L.W,L.H);R._w=L.W;R._h=L.H;}R.setScissorTest(true);
  cars.forEach((c,i)=>{const x=(i%L.cols)*L.cw,y=L.H-(Math.floor(i/L.cols)+1)*L.ch;
-  c.cam.aspect=L.cw/L.ch;c.cam.updateProjectionMatrix();R.setViewport(x,y,L.cw,L.ch);R.setScissor(x,y,L.cw,L.ch);around(c,c.cam);cull(c.cam,cars.length>2?100:150,cars.length>2?60:90);dMat.uniforms.k.value=L.ch*R.getPixelRatio()*.8;R.render(sc,c.cam);mirror(c,x,y,L.cw,L.ch);});
+  c.cam.aspect=L.cw/L.ch;c.cam.updateProjectionMatrix();R.setViewport(x,y,L.cw,L.ch);R.setScissor(x,y,L.cw,L.ch);around(c,c.cam);cull(c.cam,VIEW,0);dMat.uniforms.k.value=L.ch*R.getPixelRatio()*.8;R.render(sc,c.cam);mirror(c,x,y,L.cw,L.ch);});
 }
 requestAnimationFrame(loop);
 Lobby.start(async function(pl){audioStart();const m=document.createElement('div');m.textContent='Carico le auto…';m.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#10131a;color:#fff;font:24px system-ui;z-index:9';document.body.appendChild(m);
  try{await ready;}catch(e){console.error(e);m.textContent='Errore nel caricamento delle auto: '+(e&&e.message||e);return;}
- m.remove();cars=pl.map(mkCar);mkCops();ui();});
+ m.textContent='Preparo il paesaggio…';await new Promise(r=>setTimeout(r,50));
+ cars=pl.map(mkCar);mkCops();
+ CELLS.forEach(c=>{c.near.forEach(x=>x.visible=true);c.far.forEach(x=>x.visible=false)});
+ R.setSize(innerWidth,innerHeight);R._w=0;const pc=cars[0].cam;pc.aspect=innerWidth/innerHeight;pc.updateProjectionMatrix();pc.position.set(cars[0].x,8,cars[0].z-15);pc.lookAt(cars[0].x,2,cars[0].z);around(cars[0],pc);R.compile(sc,pc);R.render(sc,pc);
+ m.remove();ui();});
 </script></body></html>
