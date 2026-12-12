@@ -396,7 +396,7 @@ function mkCar(p,i){
 }
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 /* ribaltamento: finisce SEMPRE in piedi (giro completo, oppure sosta sul tetto e poi si raddrizza) */
-function flip(c,dir){if(c.fl||c.safe>0)return;const n=1+Math.min(2,Math.floor(Math.hypot(c.vx,c.vz)/18));c.fl={t:0,dir:dir||(Math.random()<.5?-1:1),n,T:.9+n*.75};c.sv+=1.5}
+function flip(c,dir){if(c.fl||c.safe>0)return;const n=Math.hypot(c.vx,c.vz)>42?2:1;c.wY*=.2;c.fl={t:0,dir:dir||(Math.random()<.5?-1:1),n,T:.9+n*.75};c.sv+=1.5}
 function flipStep(c,dt){const F=c.fl;c.safe=Math.max(0,(c.safe||0)-dt);let a=0,hop=0;
  if(F){F.t+=dt;const u=Math.min(1,F.t/F.T),left=Math.pow(1-u,1.6);
   /* parte veloce e rallenta a ogni giro, senza mai fermarsi: l'angolo finale è sempre un numero intero di giri */
@@ -410,7 +410,7 @@ function step(c,u,dt){
  let f=[Math.sin(c.yaw),Math.cos(c.yaw)],r=[-Math.cos(c.yaw),Math.sin(c.yaw)];
  let vf=c.vx*f[0]+c.vz*f[1],vl=c.vx*r[0]+c.vz*r[1];
  if(c.air)u={steer:u.steer,gas:u.gas,brake:0};
- if(c.fl){u={steer:0,gas:0,brake:0};const k=Math.exp(-dt*1.1);c.vx*=k;c.vz*=k;c.wY*=k}
+ if(c.fl){u={steer:0,gas:0,brake:0};const k=Math.exp(-dt*1.1);c.vx*=k;c.vz*=k;c.wY*=Math.exp(-dt*5)}
  if(u.gas)vf+=(vf<0?30:26*(1-Math.max(vf,0)/60))*dt;
  if(u.brake){if(vf>.5)vf-=42*dt;else vf=Math.max(vf-14*dt,-12)}
  if(!u.gas&&!u.brake)vf-=Math.sign(vf)*Math.min(Math.abs(vf),(2.5+.002*vf*vf)*dt);
@@ -423,8 +423,11 @@ function step(c,u,dt){
  vf=c.vx*f[0]+c.vz*f[1];vl=c.vx*r[0]+c.vz*r[1];
  if(!c.air)vl*=Math.exp(-(3.6-2*Math.min(1,sp/30)*Math.abs(u.steer))*dt);
  c.vx=f[0]*vf+r[0]*vl;c.vz=f[1]*vf+r[1]*vl;c.x+=c.vx*dt;c.z+=c.vz*dt;c.vf=vf;
- /* alberi: urto morbido */
- for(const t of TREES){const dx=c.x-t[0],dz=c.z-t[1],d=dx*dx+dz*dz;if(d<4&&c.y<H(t[0],t[1])+6){const l=Math.sqrt(d)||1;treeHitFX(t,c.vx,c.vz,Math.hypot(c.vx,c.vz));if(Math.hypot(c.vx,c.vz)>15)flip(c);c.x=t[0]+dx/l*2;c.z=t[1]+dz/l*2;c.vx*=.6;c.vz*=.6;}}
+ /* alberi: botta secca. L'auto si ferma o striscia via, senza giravolte */
+ for(const t of TREES){const dx=c.x-t[0],dz=c.z-t[1],d=dx*dx+dz*dz;if(d<4&&c.y<H(t[0],t[1])+6){const l=Math.sqrt(d)||1,nx=dx/l,nz=dz/l,vn=c.vx*nx+c.vz*nz;c.x=t[0]+nx*2;c.z=t[1]+nz*2;
+  if(vn<0){const hit=-vn;c.vx-=nx*vn*1.2;c.vz-=nz*vn*1.2;if(hit>4){c.vx*=.8;c.vz*=.8;
+    /* urto di striscio: il muso devia un poco; urto pieno: la coda si alza e ricade */
+    c.wY=cl((Math.cos(c.yaw)*nx-Math.sin(c.yaw)*nz)*hit*.03,-.7,.7);const k=Math.min(hit,25);c.qv-=k*.05;c.sv-=k*.12;treeHitFX(t,-nx*hit,-nz*hit,hit)}}}}
  c.x=cl(c.x,X0+20,X0+SIZE-20);c.z=cl(c.z,Z0+20,Z0+SIZE-20);
  hitFence(c);
  /* stridio: curva brusca o frenata decisa */
@@ -500,7 +503,7 @@ function copInput(c,dt){
  /* rincorsa se restano indietro */
  if(!c.fl&&!c.air&&dist>22&&ahead<0&&v<bv+16){c.vx+=Math.sin(c.yaw)*14*dt;c.vz+=Math.cos(c.yaw)*14*dt}
  /* ogni tanto uno sbaglia: sbandata o cappottamento */
- c.err-=dt;if(c.err<0){c.err=10+Math.random()*18;if(v>12){c.wY+=(Math.random()-.5)*5;if(Math.random()<.4)flip(c)}}
+ c.err-=dt;if(c.err<0){c.err=10+Math.random()*18;if(v>12){c.wY+=(Math.random()-.5)*2;if(Math.random()<.4)flip(c)}}
  return{steer:cl(-d*2.2,-1,1),gas:v<max&&(bv>1||dist>12)?1:0,brake:v>max+4&&v>3?1:0}}
 function copsStep(dt){if(!boss)return;const last=TRAIL[TRAIL.length-1],m=Math.hypot(boss.x-last.x,boss.z-last.z);
  if(m>1.5){odo+=m;TRAIL.push({x:boss.x,z:boss.z,d:odo});if(TRAIL.length>300)TRAIL.shift()}
@@ -510,7 +513,7 @@ function copsStep(dt){if(!boss)return;const last=TRAIL[TRAIL.length-1],m=Math.hy
 function bumpCars(){const all=cars.concat(cops);for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++){const a=all[i],b=all[j],dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
  if(d>=3.2||d<.01||Math.abs(a.y-b.y)>2)continue;const nx=dx/d,nz=dz/d,o=(3.2-d)/2,rel=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz;
  a.x-=nx*o;a.z-=nz*o;b.x+=nx*o;b.z+=nz*o;if(rel<=0)continue;
- const k=rel*.65;a.vx-=nx*k;a.vz-=nz*k;b.vx+=nx*k;b.vz+=nz*k;a.wY+=(Math.random()-.5)*rel*.12;b.wY+=(Math.random()-.5)*rel*.12;
+ const k=rel*.65;a.vx-=nx*k;a.vz-=nz*k;b.vx+=nx*k;b.vz+=nz*k;a.wY+=(Math.random()-.5)*Math.min(rel,15)*.05;b.wY+=(Math.random()-.5)*Math.min(rel,15)*.05;
  const cop=cops.includes(a)||cops.includes(b);if(rel>(cop?8:13)){const v=cops.includes(b)?b:a;flip(v);if(rel>13)flip(v===a?b:a)}}}
 function layout(){const n=cars.length,W=innerWidth,H=innerHeight,cols=n>1?2:1,rows=n>2?2:1;return{W,H,cols,rows,cw:W/cols,ch:H/rows};}
 function ui(){
