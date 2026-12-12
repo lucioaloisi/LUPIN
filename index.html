@@ -29,7 +29,7 @@ input{font:inherit;font-size:24px;padding:12px;border-radius:12px;border:3px sol
 (function(){
 /* ===== MODULO MENU: Lobby.start(function(players){...}) =====
    Ogni player: {name, mode:'normal'|'assist', car:indice in CARS, input()->{steer:-1..1, gas:0/1, brake:0/1}} */
-const CARS=[["Lupin","#f2b705"],["Zenigata","#e8e8e8"]];
+const CARS=[["Lupin","#f2b705"],["Zenigata","#e8e8e8"],["Fujiko","#c40d12"]];
 const $=s=>document.querySelector(s),L=$('#lobby'),K={};
 const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 onkeydown=e=>K[e.code]=1;onkeyup=e=>K[e.code]=0;
@@ -105,6 +105,8 @@ window.Lobby=Lobby;
 
 const CARL=4.2,LEAN=.35,SPEC=[{f:'lupin',wx:.21,wy:-.294,zf:.33,zr:-.282},{f:'zen',wx:.218,wy:-.261,zf:.301,zr:-.251}];
 SPEC.forEach(S=>S.gy=.1-S.wy);
+/* la moto: ruote al centro, con mozzo e misura propri (f = davanti, r = dietro) */
+SPEC.push({f:'moto',bike:1,k:3,rad:.155,wx:0,wy:-.35,zf:.418,zr:-.369,yf:-.343,yr:-.358,df:.316,dr:.30,gy:.505});
 const R=new THREE.WebGLRenderer({canvas:document.getElementById('g'),antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio||1,1.25));R.outputEncoding=THREE.sRGBEncoding;
 const sc=new THREE.Scene();R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -374,25 +376,27 @@ function strip(geo,s){
  geo.setIndex(out);
 }
 const ready=(async()=>{const L=new THREE.GLTFLoader(),g=u=>new Promise((a,b)=>L.load(u,x=>{let m;x.scene.traverse(o=>{if(o.isMesh&&!m)m=o});a(m)},null,b));
- const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);GM.lupin=a;GM.zen=b;GM.wheel=w;SPEC.forEach(S=>strip(GM[S.f].geometry,S));})();
+ const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);[GM.moto,GM.wheelM]=await Promise.all([g('Fujiko.glb'),g('RUOTA_Fujiko.glb')]);GM.lupin=a;GM.zen=b;GM.wheel=w;SPEC.forEach(S=>S.bike||strip(GM[S.f].geometry,S));})();
 const glow=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);
  g.addColorStop(0,'rgba(255,170,50,1)');g.addColorStop(.35,'rgba(255,120,0,.45)');g.addColorStop(1,'rgba(255,100,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 function mkCar(p,i){
- const S=SPEC[p.car],root=new THREE.Group(),body=new THREE.Group();root.add(body);
+ const S=SPEC[p.car],root=new THREE.Group(),body=new THREE.Group(),tip=new THREE.Group();root.add(tip);tip.add(body);
  body.add(new THREE.Mesh(GM[S.f].geometry,GM[S.f].material));
  const wheels=[];
- for(const sx of [-1,1])for(const fr of [1,0]){
+ if(S.bike)for(const fr of [1,0]){const piv=new THREE.Group(),spin=new THREE.Group(),m=new THREE.Mesh(GM.wheelM.geometry,GM.wheelM.material),y=fr?S.yf:S.yr;
+  m.scale.setScalar(fr?S.df:S.dr);m.rotation.y=Math.PI/2;spin.add(m);piv.add(spin);piv.position.set(0,y,fr?S.zf:S.zr);body.add(piv);wheels.push({piv,spin,fr,y});}
+ else for(const sx of [-1,1])for(const fr of [1,0]){
   const piv=new THREE.Group(),spin=new THREE.Group(),m=new THREE.Mesh(GM.wheel.geometry,GM.wheel.material);
-  m.scale.setScalar(.2);m.rotation.y=sx*Math.PI/2;spin.add(m);piv.add(spin);piv.position.set(sx*S.wx,S.wy,fr?S.zf:S.zr);body.add(piv);wheels.push({piv,spin,fr});}
+  m.scale.setScalar(.2);m.rotation.y=sx*Math.PI/2;spin.add(m);piv.add(spin);piv.position.set(sx*S.wx,S.wy,fr?S.zf:S.zr);body.add(piv);wheels.push({piv,spin,fr,y:S.wy});}
  const lamps=[];
  if(S.f==='zen')for(const lx of [-.093,.089]){
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glow,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));sp.position.set(lx,.3,-.044);sp.scale.set(.5,.5,1);
   const core=new THREE.Mesh(new THREE.BoxGeometry(.11,.05,.06),new THREE.MeshBasicMaterial({color:0xff8a00,transparent:true,opacity:0}));core.position.set(lx,.283,-.044);
   body.add(sp,core);lamps.push({sp,core});}
- root.scale.setScalar(CARL);root.rotation.order='YXZ';root.traverse(o=>{if(o.isMesh&&o.material.opacity!==0)o.castShadow=true});sc.add(root);
+ root.scale.setScalar(S.k||CARL);root.rotation.order='YXZ';root.traverse(o=>{if(o.isMesh&&o.material.opacity!==0)o.castShadow=true});sc.add(root);
  const cam=new THREE.PerspectiveCamera(62,1,.5,2000);
- const bg=GM[S.f].geometry;bg.computeBoundingBox();const B=bg.boundingBox,box={x0:B.min.x*CARL,x1:B.max.x*CARL,y0:-S.gy*CARL,y1:B.max.y*CARL};
- return{box,fl:null,safe:0,p,S,root,body,wheels,lamps,cam,x:(i%2?3.5:-3.5),z:(p.car===1?-16:0)-(i>>1)*9,y:null,vy:0,pg:0,air:0,q:0,qv:0,r:0,rv:0,sq:0,sv:0,yaw:0,vx:0,vz:0,wY:0,lean:0,lv:0,pitch:0,vfp:0,spinA:0,st:0,vf:0,
+ const bg=GM[S.f].geometry;bg.computeBoundingBox();const B=bg.boundingBox,K=S.k||CARL,box={x0:(S.bike?-.14:B.min.x)*K,x1:(S.bike?.14:B.max.x)*K,y0:-S.gy*K,y1:B.max.y*K};
+ return{tip,wh:0,wht:0,whn:rr(3,8),gp:0,box,fl:null,safe:0,p,S,root,body,wheels,lamps,cam,x:(i%2?3.5:-3.5),z:(p.car===1?-16:0)-(i>>1)*9,y:null,vy:0,pg:0,air:0,q:0,qv:0,r:0,rv:0,sq:0,sv:0,yaw:0,vx:0,vz:0,wY:0,lean:0,lv:0,pitch:0,vfp:0,spinA:0,st:0,vf:0,
   cy:0,an:new THREE.Vector3(),first:1,lk:new THREE.Vector3()};
 }
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -424,6 +428,16 @@ function flipStep(c,dt){const F=c.fl,b=c.box;c.safe=Math.max(0,(c.safe||0)-dt);l
    if(F.rest>(upright?.15:1)||F.t>6)F.up={t:0,from:F.a,to:Math.round(F.a/(2*Math.PI))*2*Math.PI}}
   if(c.fl)a=F.a}
  c.root.rotation.z=c.r+a;if(c.fl)c.root.position.y+=b.y0-low(a);}
+/* impennata lunga: a volte quando riapre il gas, e ogni tanto a caso mentre accelera */
+function wheelie(c,u,vf,dt){const ok=u.gas&&!u.brake&&!c.fl&&!c.air&&vf>3;
+ if(u.gas&&!c.gp&&vf<18&&Math.random()<.6)c.whn=.25;c.gp=u.gas;
+ if(c.wht>0){c.wht-=dt;if(!ok||c.stun>0)c.wht=0}
+ else if(ok&&(c.whn-=dt)<0){c.wht=rr(2.8,5);c.whn=rr(5,12)}
+ const target=c.wht>0?.62+Math.sin(performance.now()*.006)*.06:0;
+ c.wh+=(target-c.wh)*(1-Math.exp(-dt*(target?3.5:7)));if(c.fl)c.wh=0;
+ /* ruota attorno al punto in cui la ruota dietro tocca terra */
+ const S=c.S,a=-c.wh,py=-S.gy,pz=S.zr,cs=Math.cos(a),sn=Math.sin(a);
+ c.tip.rotation.x=a;c.tip.position.set(0,py-(py*cs-pz*sn),pz-(py*sn+pz*cs));}
 function step(c,u,dt){
  let f=[Math.sin(c.yaw),Math.cos(c.yaw)],r=[-Math.cos(c.yaw),Math.sin(c.yaw)];
  let vf=c.vx*f[0]+c.vz*f[1],vl=c.vx*r[0]+c.vz*r[1];
@@ -432,7 +446,7 @@ function step(c,u,dt){
  if(u.gas)vf+=(vf<0?30:26*(1-Math.max(vf,0)/60))*dt;
  if(u.brake){if(vf>.5)vf-=42*dt;else vf=Math.max(vf-14*dt,-12)}
  if(!u.gas&&!u.brake)vf-=Math.sign(vf)*Math.min(Math.abs(vf),(2.5+.002*vf*vf)*dt);
- const sp=Math.hypot(vf,vl),delta=-u.steer*.62/(1+Math.abs(vf)/26);
+ const sp=Math.hypot(vf,vl),delta=-u.steer*.62/(1+Math.abs(vf)/26)*(c.wh>.2?.6:1);
  const wt=cl((vf>=0?1:-1)*sp*Math.tan(delta)/2.5,-2.6,2.6);
  if(!c.air)c.wY+=(wt-c.wY)*(1-Math.exp(-dt*(c.stun>0?1.5:7)));
  c.stun=Math.max(0,(c.stun||0)-dt);
@@ -468,16 +482,18 @@ function step(c,u,dt){
  c.sv+=(-c.sq*130-c.sv*8)*dt;c.sq=cl(c.sq+c.sv*dt,-.28,.35);
  {const v=Math.hypot(c.vx,c.vz);if(!c.air&&v>4&&roadDist(c.x,c.z)<10){c.acc=(c.acc||0)+dt*Math.min(40,v*1.3);while(c.acc>=1){c.acc--;const side=Math.random()<.5?-.9:.9;emitDust(c.x-f[0]*1.4+r[0]*side,c.z-f[1]*1.4+r[1]*side,c.vx,c.vz,.5)}}}
  /* buffa: nelle curve veloci si inclina e si alza sulle ruote esterne */
- const lt=Math.sign(c.wY)*LEAN*cl((Math.abs(c.wY*vf)-6)/26,0,1);
- c.lv+=((lt-c.lean)*90-c.lv*11)*dt;c.lean+=c.lv*dt;
+ const lt=c.S.bike?(c.fl?0:-cl(Math.atan(c.wY*vf/22),-.9,.9)):Math.sign(c.wY)*LEAN*cl((Math.abs(c.wY*vf)-6)/26,0,1);
+ c.lv+=((lt-c.lean)*(c.S.bike?60:90)-c.lv*(c.S.bike?13:11))*dt;c.lean+=c.lv*dt;
  c.pitch+=(cl((vf-c.vfp)/Math.max(dt,1e-3)*.0025,-.05,.05)-c.pitch)*(1-Math.exp(-dt*6));c.vfp=vf;
- c.st+=(-u.steer*.5-c.st)*(1-Math.exp(-dt*10));c.spinA+=vf*dt/(.1*CARL);
- c.root.position.set(c.x,c.S.gy*CARL+c.y+.1,c.z);c.root.rotation.set(-c.q,c.yaw,c.r);
+ /* la moto piega verso l'interno: di più se va forte e la curva è stretta */
+ c.st+=(-u.steer*(c.S.bike?.25:.5)-c.st)*(1-Math.exp(-dt*10));c.spinA+=vf*dt/((c.S.rad||.1)*(c.S.k||CARL));
+ if(c.S.bike)wheelie(c,u,vf,dt);
+ c.root.position.set(c.x,c.S.gy*(c.S.k||CARL)+c.y+.1,c.z);c.root.rotation.set(-c.q,c.yaw,c.r);
  const py=-c.S.gy,px=-Math.sign(c.lean)*c.S.wx,cs=Math.cos(c.lean),sn=Math.sin(c.lean);
  c.body.rotation.set(-c.pitch,0,c.lean);
- c.body.position.set(px-(px*cs-py*sn),py-(px*sn+py*cs)+c.sq/CARL,0);
+ c.body.position.set(px-(px*cs-py*sn),py-(px*sn+py*cs)+c.sq/(c.S.k||CARL),0);
  flipStep(c,dt);
- c.wheels.forEach(w=>{w.piv.position.y=c.S.wy-(c.air?.02:c.sq/CARL);w.spin.rotation.x=c.spinA;if(w.fr)w.piv.rotation.y=c.st;});
+ c.wheels.forEach(w=>{w.piv.position.y=w.y-(c.air?.02:c.sq/(c.S.k||CARL));w.spin.rotation.x=c.spinA;if(w.fr)w.piv.rotation.y=c.st;});
 }
 function camStep(c,dt){
  const sp=Math.abs(c.vf),e=k=>1-Math.exp(-dt*k);
@@ -572,7 +588,7 @@ function hitHouses(c){const v=Math.hypot(c.vx,c.vz),fx=Math.sin(c.yaw),fz=Math.c
    if(q.off){ /* le macerie schizzano via se ci ripassi sopra */
     if(v>6&&!FLY.has(q)&&Math.abs(q.px-c.x)<1.3&&Math.abs(q.pz-c.z)<1.3&&Math.abs(q.py-c.y)<1.5)launch(q,c.vx*.6,c.vz*.6,c);continue}
    const dx=q.px-c.x,dz=q.pz-c.z,m=Math.max(q.sx,q.sz)*.35;
-   if(Math.abs(dx*fx+dz*fz)>2.2+m||Math.abs(dz*fx-dx*fz)>1.15+m||q.py-q.sy/2>top||q.py+q.sy/2<c.y)continue;
+   if(Math.abs(dx*fx+dz*fz)>2.2+m||Math.abs(dz*fx-dx*fz)>(c.S.bike?.6:1.15)+m||q.py-q.sy/2>top||q.py+q.sy/2<c.y)continue;
    n++;px+=dx;pz+=dz;
    if(v>=3){detach(o,q);launch(q,c.vx*.8,c.vz*.8,c);
     /* bordo frastagliato: a volte viene giù anche il pezzo appena sopra */
@@ -661,7 +677,7 @@ const osc=(type,dest,f=100)=>{const o=AC.createOscillator();o.type=type;o.freque
 const gain=(v,dest)=>{const g=AC.createGain();g.gain.value=v;g.connect(dest);return g};
 function voice(c){const lupin=c.p.car===0,a={vol:gain(0,master)};
  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=lupin?900:500;lp.connect(a.vol);
- if(lupin){ /* bicilindrico della 500: scoppiettante */
+ if(lupin||c.p.car===2){ /* bicilindrico della 500: scoppiettante */
   const am=gain(.6,lp);a.o1=osc('square',am);a.o2=osc('sawtooth',am);a.lfo=osc('square',gain(.4,am.gain),14)}
  else{ /* polizia: rombo pieno, uguale per tutte */
   a.o1=osc('sawtooth',lp);a.o2=osc('triangle',lp);a.sg=gain(0,master);a.si=osc('triangle',a.sg,466)}
@@ -671,7 +687,7 @@ function soundStep(T){if(!AC)return;const n=cops.length+1,set=(p,v)=>p.setTarget
   const d=Math.min(...cars.map(q=>Math.hypot(q.x-c.x,q.z-c.z))),near=player?1:1/(1+Math.min(...cars.map(q=>Math.hypot(q.x-c.x,q.z-c.z)))/10);
   /* giri del motore con cambi di marcia */
   const v=Math.abs(c.vf),gear=Math.min(3,v/14|0),rpm=c.air?.95:Math.min(1,.2+(v-gear*14)/18+gear*.06);
-  const f=lupin?38+rpm*75:48+rpm*95;set(a.o1.frequency,f);set(a.o2.frequency,lupin?f*1.51:f*.5);if(a.lfo)set(a.lfo.frequency,f*.33);
+  const f=c.p.car===2?65+rpm*180:lupin?38+rpm*75:48+rpm*95;set(a.o1.frequency,f);set(a.o2.frequency,lupin?f*1.51:f*.5);if(a.lfo)set(a.lfo.frequency,f*.33);
   set(a.vol.gain,(player?(lupin?.075:.09):.045*near));
   if(a.sg){const hi=((T+i*.07)%1.3)<.65;a.si.frequency.setTargetAtTime(hi?622:466,AC.currentTime,.02);set(a.sg.gain,player?.03:.075*near/Math.sqrt(n))}
   if(skidBuf){if(!a.sk){a.sk=gain(0,master);const src=AC.createBufferSource();src.buffer=skidBuf;src.loop=true;src.loopStart=.1;src.loopEnd=1.45;src.playbackRate.value=.93+Math.random()*.14;src.connect(a.sk);src.start(0,Math.random())}
