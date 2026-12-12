@@ -515,59 +515,74 @@ function ui(){const L=layout();hud=cars.map((c,i)=>{const e=document.createEleme
  e.style.left=(i%L.cols)*L.cw+14+'px';e.style.top=Math.floor(i/L.cols)*L.ch+12+'px';document.body.appendChild(e);return e})}
 /* ===== BARACCHE, CASETTE E CASCINE DA DEMOLIRE ===== */
 const HOUSES=[],PIECES=[],FLY=new Set();
+/* misure vere in metri (l'auto è lunga circa 4) */
+const HT={baracca:{w:7,d:6,h:3.2,bw:.7,bh:3.2,walls:[[0x8a6238,0x75502c,0x9b7044]],roof:[0x8d8f91,0x9a5a3a],rise:1.3},
+ casetta:{w:11,d:9,h:6,bw:1.15,bh:.85,walls:[[0xe8d9b0,0xddcb9c],[0xd99a7e,0xcf8a6e],[0xe3b857,0xd6aa4a]],roof:[0xa8432c,0x93391f,0xb65035],rise:3},
+ cascina:{w:20,d:11,h:7,bw:1.45,bh:1,walls:[[0xb5623f,0xa65535,0xc0714a]],roof:[0x8c3a24,0x7d3220,0x9a452c],rise:3.5}};
 function mkHouse(type,x,z,yaw){
- const T={baracca:{w:4.5,d:3.6,h:2.4,bw:.45,bh:2.4,wall:[0x8a6238,0x75502c,0x9b7044],roof:[0x8d8f91,0x9a5a3a],rise:.7},
-  casetta:{w:5.5,d:4.8,h:3,bw:.95,bh:.75,wall:[[0xe8d9b0,0xddcb9c],[0xd99a7e,0xcf8a6e],[0xe3b857,0xd6aa4a]][Math.random()*3|0],roof:[0xa8432c,0x93391f,0xb65035],rise:1.6},
-  cascina:{w:11,d:6.5,h:4,bw:1.2,bh:.8,wall:[0xb5623f,0xa65535,0xc0714a],roof:[0x8c3a24,0x7d3220,0x9a452c],rise:2}}[type];
- const c=Math.cos(yaw),s=Math.sin(yaw),{w,d,h}=T,pick=a=>a[Math.random()*a.length|0];
- let y=1e9;for(const a of[-1,1])for(const b of[-1,1])y=Math.min(y,H(x+c*a*w/2+s*b*d/2,z-s*a*w/2+c*b*d/2));
- const house={x,z,y,c,s,w,d,h:h+T.rise,type,broken:0,parts:[]};
+ const T=HT[type],c=Math.cos(yaw),s=Math.sin(yaw),{w,d,h}=T,pick=a=>a[Math.random()*a.length|0];
+ let y=1e9;for(const a of[-1,0,1])for(const b of[-1,0,1])y=Math.min(y,H(x+c*a*w/2+s*b*d/2,z-s*a*w/2+c*b*d/2));
+ const wall=pick(T.walls),house={x,z,y,c,s,w,d,h:h+T.rise,type,parts:[],walls:0,gone:0,down:0};
  /* un pezzo: posizione locale, misure, colore */
- const add=(lx,ly,lz,sx,sy,sz,col,turn=0,tilt=0)=>{const q={x0:x+c*lx+s*lz,y0:y+ly,z0:z-s*lx+c*lz,rx0:tilt,ry0:yaw+turn,sx,sy,sz,col,i:PIECES.length};PIECES.push(q);house.parts.push(q)};
- const nx=Math.round(w/T.bw),nz=Math.round(d/T.bw),ny=Math.round(h/T.bh),bh=h/ny;
+ const add=(lx,ly,lz,sx,sy,sz,col,turn=0,tilt=0,isWall=0)=>{const q={x0:x+c*lx+s*lz,y0:y+ly,z0:z-s*lx+c*lz,rx0:tilt,ry0:yaw+turn,sx,sy,sz,col,isWall,i:PIECES.length};PIECES.push(q);house.parts.push(q);house.walls+=isWall};
+ const nx=Math.round(w/T.bw),nz=Math.round(d/T.bw),ny=Math.round(h/T.bh),bw=w/nx,bd=d/nz,bh=h/ny,big=type!=='baracca';
+ /* porte e finestre fanno parte del muro: un blocco di colore diverso */
+ const look=(i,j,n,front)=>{const y=(j+.5)*bh;
+  if(front&&Math.abs(i-(n-1)/2)<.8&&y<2.6)return 0x4a2c17;
+  if(big&&i%3===1&&((y>1.2&&y<2.4)||(y>4&&y<5.3)))return 0x5f8fb3;
+  return pick(wall)};
  for(let j=0;j<ny;j++){
-  for(let i=0;i<nx;i++)for(const e of[-1,1])add((i+.5)*w/nx-w/2,(j+.5)*bh,e*d/2,w/nx*.97,bh*.97,.22,pick(T.wall));
-  for(let i=0;i<nz;i++)for(const e of[-1,1])add(e*w/2,(j+.5)*bh,(i+.5)*d/nz-d/2,.22,bh*.97,d/nz*.97,pick(T.wall))}
+  for(let i=0;i<nx;i++)for(const e of[-1,1])add((i+.5)*bw-w/2,(j+.5)*bh,e*d/2,bw*.98,bh*.98,.3,look(i,j,nx,e>0),0,0,1);
+  for(let i=0;i<nz;i++)for(const e of[-1,1])add(e*w/2,(j+.5)*bh,(i+.5)*bd-d/2,.3,bh*.98,bd*.98,look(i,j,nz,false),0,0,1)}
  /* timpani */
- for(let j=0;j<3;j++)for(const e of[-1,1]){const len=d*(1-(j+.5)/3);add(e*w/2,h+(j+.5)*T.rise/3,0,.22,T.rise/3,len,pick(T.wall))}
+ const nt=Math.max(3,Math.round(T.rise/.7));
+ for(let j=0;j<nt;j++){const len=d*(1-(j+.5)/nt),n=Math.max(1,Math.round(len/1.3));
+  for(const e of[-1,1])for(let i=0;i<n;i++)add(e*w/2,h+(j+.5)*T.rise/nt,(i+.5)*len/n-len/2,.3,T.rise/nt,len/n*.98,pick(wall))}
  /* tetto a due falde */
- const slope=Math.hypot(d/2+.4,T.rise),ang=Math.atan2(T.rise,d/2+.4),cols=Math.round((w+.6)/1.2),rows=type==='baracca'?1:3;
+ const run=d/2+.5,slope=Math.hypot(run,T.rise),ang=Math.atan2(T.rise,run),cols=Math.round((w+.8)/1.3),rows=Math.max(1,Math.round(slope/1.2));
  for(const e of[-1,1])for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){const t=(j+.5)/rows;
-  add((i+.5)*(w+.6)/cols-(w+.6)/2,h+T.rise*(1-t)+.1,e*(d/2+.4)*t,(w+.6)/cols*.96,.14,slope/rows,pick(T.roof),0,e*ang)}
- /* porta, finestre e comignolo */
- add(0,1,d/2+.15,1.1,2,.12,0x4a2c17);
- if(type!=='baracca'){for(const e of[-1,1])for(const f of[-1,1]){add(e*w*.3,h*.55,f*(d/2+.15),1,.9,.1,0x6fa8c9);add(e*w*.3,h*.55-.55,f*(d/2+.18),1.2,.14,.2,0xf1ede2)}
-  for(let j=0;j<3;j++)add(w*.28,h+T.rise*.6+j*.45,-d*.15,.6,.45,.6,0x8f4a34)}
- else for(let i=0;i<8;i++)add(rr(-1.5,1.5),.35,rr(-1,1),.7,.7,.7,pick([0xb98a4e,0x3f6e8c,0xa23b2a]));
+  add((i+.5)*(w+.8)/cols-(w+.8)/2,h+T.rise*(1-t)+.12,e*run*t,(w+.8)/cols*.98,.16,slope/rows*1.03,pick(T.roof),0,e*ang)}
+ if(big)for(let j=0;j<4;j++)add(w*.28,h+T.rise*.55+j*.6,-d*.15,.9,.6,.9,0x8f4a34);
  HOUSES.push(house)}
-{const free=(x,z,r)=>roadDist(x,z)>7.5+r*.3&&!TREES.some(t=>Math.hypot(t[0]-x,t[1]-z)<r+1.5)&&!HOUSES.some(o=>Math.hypot(o.x-x,o.z-z)<r+7);
- const put=(type,i,o,r)=>{const a=PT[i%NP],b=PT[(i+1)%NP],l=Math.hypot(b.x-a.x,b.z-a.z),x=a.x-(b.z-a.z)/l*o,z=a.z+(b.x-a.x)/l*o;
-  if(!free(x,z,r))return false;mkHouse(type,x,z,Math.atan2(b.x-a.x,b.z-a.z)+Math.PI/2);return true};
- /* qualcuna subito dopo la partenza, da centrare al volo */
+{const fences=[...FEN.values()].flat();
+ const put=(type,i,side,gap)=>{const T=HT[type],a=PT[i%NP],b=PT[(i+1)%NP],l=Math.hypot(b.x-a.x,b.z-a.z),o=(9+T.d/2+gap)*side,x=a.x-(b.z-a.z)/l*o,z=a.z+(b.x-a.x)/l*o,yaw=Math.atan2(b.x-a.x,b.z-a.z)+Math.PI/2,r=Math.hypot(T.w,T.d)/2,
+   c=Math.cos(yaw),s=Math.sin(yaw),hs=[];
+  for(const u of[-1,0,1])for(const v of[-1,0,1]){const px=x+c*u*T.w/2+s*v*T.d/2,pz=z-s*u*T.w/2+c*v*T.d/2;if(roadDist(px,pz)<8)return false;hs.push(H(px,pz))}
+  if(Math.max(...hs)-Math.min(...hs)>2||TREES.some(t=>Math.hypot(t[0]-x,t[1]-z)<r+1)||fences.some(g=>Math.hypot(g.x-x,g.z-z)<r)||HOUSES.some(q=>Math.hypot(q.x-x,q.z-z)<r+14))return false;
+  mkHouse(type,x,z,yaw);return true};
  let i0=0;PT.forEach((q,i)=>{if(Math.hypot(q.x,q.z)<Math.hypot(PT[i0].x,PT[i0].z))i0=i});
- const near=(type,m,o,r)=>{const i=i0+Math.round(m/(path.getLength()/NP));for(let k=0;k<12;k++)if(put(type,i+k,o,r))return};
- near('baracca',35,10,3);near('casetta',60,-12,4);near('cascina',95,16,7);near('baracca',120,-9,3);
- for(const[type,n,a,b,r]of[['baracca',14,9,16,3],['casetta',14,11,24,4],['cascina',7,17,30,7]])
-  for(let k=0,t=0;k<n&&t<400;t++)if(put(type,Math.random()*NP|0,rr(a,b)*(Math.random()<.5?-1:1),r))k++;}
+ const near=(type,m,side)=>{const i=i0+Math.round(m/(path.getLength()/NP));for(let k=0;k<30;k++)if(put(type,i+k,side,1)||put(type,i+k,-side,1))return};
+ near('casetta',50,1);near('cascina',100,-1);near('baracca',150,1);
+ for(const[type,n]of[['cascina',5],['casetta',10],['baracca',8]])
+  for(let k=0,t=0;k<n&&t<1500;t++)if(put(type,Math.random()*NP|0,Math.random()<.5?-1:1,rr(0,6)))k++;}
 const HM=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),PIECES.length),HO=new THREE.Object3D();
 HO.rotation.order='YXZ';HM.castShadow=HM.receiveShadow=true;HM.frustumCulled=false;sc.add(HM);
 function drawPiece(q){HO.position.set(q.px,q.py,q.pz);HO.rotation.set(q.rx,q.ry,q.rz);HO.scale.set(q.sx,q.sy,q.sz);HO.updateMatrix();HM.setMatrixAt(q.i,HO.matrix);HM.instanceMatrix.needsUpdate=true}
-function resetHouses(){FLY.clear();HOUSES.forEach(o=>o.broken=0);PIECES.forEach(q=>{Object.assign(q,{px:q.x0,py:q.y0,pz:q.z0,rx:q.rx0,ry:q.ry0,rz:0});drawPiece(q)})}
+function resetHouses(){FLY.clear();HOUSES.forEach(o=>o.gone=o.down=0);PIECES.forEach(q=>{Object.assign(q,{off:0,px:q.x0,py:q.y0,pz:q.z0,rx:q.rx0,ry:q.ry0,rz:0});drawPiece(q)})}
 {const col=new THREE.Color();PIECES.forEach(q=>HM.setColorAt(q.i,col.setHex(q.col).convertSRGBToLinear()))}
 resetHouses();
 function launch(q,vx,vz,k){const dx=q.px-k.x,dz=q.pz-k.z,l=Math.hypot(dx,dz)||1,boost=rr(.35,1.15),out=rr(2,9);
  q.vx=vx*boost+dx/l*out+rr(-4,4);q.vz=vz*boost+dz/l*out+rr(-4,4);q.vy=rr(3,8)+Math.hypot(vx,vz)*rr(0,.22);q.wx=rr(-10,10);q.wy=rr(-7,7);q.wz=rr(-10,10);FLY.add(q)}
-function hitHouses(c){const v=Math.hypot(c.vx,c.vz);
- for(const o of HOUSES){const dx=c.x-o.x,dz=c.z-o.z;if(dx*dx+dz*dz>3600||c.y>o.y+o.h+1)continue;
-  if(o.broken){ /* i pezzi a terra schizzano via se ci ripassi sopra */
-   if(v>6)for(const q of o.parts)if(!FLY.has(q)&&Math.abs(q.px-c.x)<1.3&&Math.abs(q.pz-c.z)<1.3&&Math.abs(q.py-c.y)<1.5)launch(q,c.vx*.6,c.vz*.6,c);
-   continue}
-  const lx=dx*o.c-dz*o.s,lz=dx*o.s+dz*o.c,ex=o.w/2+1.2-Math.abs(lx),ez=o.d/2+1.2-Math.abs(lz);if(ex<0||ez<0)continue;
-  if(v<3){ /* troppo piano: il muro regge */
-   const px=ex<ez?Math.sign(lx)*ex:0,pz=ex<ez?0:Math.sign(lz)*ez;c.x+=o.c*px+o.s*pz;c.z+=-o.s*px+o.c*pz;c.vx*=.5;c.vz*=.5;continue}
-  o.broken=1;for(const q of o.parts)launch(q,c.vx,c.vz,c);
-  const keep={baracca:.92,casetta:.82,cascina:.7}[o.type];c.vx*=keep;c.vz*=keep;c.wY+=rr(-.5,.5);c.sv-=1.5;c.ht=0;crash(c,8+v*.3);
-  for(let k=0;k<60;k++)emitDust(o.x+rr(-o.w,o.w)/2,o.z+rr(-o.d,o.d)/2,c.vx*.5,c.vz*.5,.8)}}
+/* si stacca solo quello che l'auto tocca; il resto resta in piedi */
+function detach(o,q){q.off=1;if(q.isWall)o.gone++}
+function hitHouses(c){const v=Math.hypot(c.vx,c.vz),fx=Math.sin(c.yaw),fz=Math.cos(c.yaw);
+ for(const o of HOUSES){const reach=(o.w+o.d)/2+25;if(Math.abs(c.x-o.x)>reach||Math.abs(c.z-o.z)>reach)continue;
+  const top=c.y+2+Math.min(v,40)*.04;let n=0,px=0,pz=0;
+  for(const q of o.parts){
+   if(q.off){ /* le macerie schizzano via se ci ripassi sopra */
+    if(v>6&&!FLY.has(q)&&Math.abs(q.px-c.x)<1.3&&Math.abs(q.pz-c.z)<1.3&&Math.abs(q.py-c.y)<1.5)launch(q,c.vx*.6,c.vz*.6,c);continue}
+   const dx=q.px-c.x,dz=q.pz-c.z,m=Math.max(q.sx,q.sz)*.35;
+   if(Math.abs(dx*fx+dz*fz)>2.2+m||Math.abs(dz*fx-dx*fz)>1.15+m||q.py-q.sy/2>top||q.py+q.sy/2<c.y)continue;
+   n++;px+=dx;pz+=dz;
+   if(v>=3){detach(o,q);launch(q,c.vx*.8,c.vz*.8,c);
+    /* bordo frastagliato: a volte viene giù anche il pezzo appena sopra */
+    if(q.isWall)for(const u of o.parts)if(!u.off&&Math.abs(u.x0-q.x0)<.1&&Math.abs(u.z0-q.z0)<.1&&u.y0>q.y0&&u.y0-q.y0<q.sy*1.2&&Math.random()<v/70){detach(o,u);launch(u,c.vx*.2,c.vz*.2,c)}}}
+  if(!n)continue;
+  if(v<3){const l=Math.hypot(px,pz)||1;c.x-=px/l*.15;c.z-=pz/l*.15;c.vx*=.4;c.vz*=.4;continue}
+  const keep=Math.max(.82,1-n*(o.type==='baracca'?.01:.022));c.vx*=keep;c.vz*=keep;c.wY+=rr(-.08,.08);c.sv-=Math.min(n,6)*.15;crash(c,5+v*.25);
+  for(let k=0;k<Math.min(20,n*3);k++)emitDust(c.x+fx*2+rr(-1.5,1.5),c.z+fz*2+rr(-1.5,1.5),c.vx*.4,c.vz*.4,.7);
+  /* con i muri quasi tutti distrutti il resto crolla sul posto */
+  if(!o.down&&o.gone>o.walls*.55){o.down=1;for(const q of o.parts)if(!q.off){q.off=1;q.vx=rr(-1,1);q.vz=rr(-1,1);q.vy=rr(-1,0);q.wx=rr(-2,2);q.wy=rr(-1,1);q.wz=rr(-2,2);FLY.add(q)}}}}
 function updateHouses(dt){for(const q of FLY){q.vy-=18*dt;q.px+=q.vx*dt;q.py+=q.vy*dt;q.pz+=q.vz*dt;q.rx+=q.wx*dt;q.ry+=q.wy*dt;q.rz+=q.wz*dt;
   const min=Math.min(q.sx,q.sy,q.sz),g=H(q.px,q.pz)+min/2+.03;
   if(q.py<g){q.py=g;q.vy*=-.3;q.vx*=.65;q.vz*=.65;q.wx*=.5;q.wy*=.6;q.wz*=.5;
