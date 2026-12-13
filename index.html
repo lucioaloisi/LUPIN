@@ -29,7 +29,7 @@ input{font:inherit;font-size:24px;padding:12px;border-radius:12px;border:3px sol
 (function(){
 /* ===== MODULO MENU: Lobby.start(function(players){...}) =====
    Ogni player: {name, mode:'normal'|'assist', car:indice in CARS, input()->{steer:-1..1, gas:0/1, brake:0/1}} */
-const CARS=[["Lupin","#f2b705"],["Zenigata","#e8e8e8"],["Fujiko","#c40d12"]];
+const CARS=[["Lupin","#f2b705"],["Zenigata","#e8e8e8"],["Fujiko","#c40d12"],["Chiara","#2f86d6"]];
 const $=s=>document.querySelector(s),L=$('#lobby'),K={};
 const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 onkeydown=e=>K[e.code]=1;onkeyup=e=>K[e.code]=0;
@@ -107,6 +107,8 @@ const CARL=4.2,LEAN=.35,SPEC=[{f:'lupin',wx:.21,wy:-.294,zf:.33,zr:-.282},{f:'ze
 SPEC.forEach(S=>S.gy=.1-S.wy);
 /* la moto: ruote al centro, con mozzo e misura propri (f = davanti, r = dietro) */
 SPEC.push({f:'moto',bike:1,k:3,rad:.155,wx:0,wy:-.35,zf:.418,zr:-.369,yf:-.343,yr:-.358,df:.316,dr:.30,gy:.505});
+/* Chiara e Conan: moto con ruote fisse nel modello, davanti = -X nel file (viene ruotata); 3 raggi girevoli per ruota */
+SPEC.push({f:'chiara',bike:1,k:3.1,rad:.15,wx:0,wy:-.22,zf:.35,zr:-.33,gy:.374,hubs:[{z:.35,y:-.232,r:.142},{z:-.33,y:-.221,r:.151}],sw:.05});
 const R=new THREE.WebGLRenderer({canvas:document.getElementById('g'),antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio||1,1.25));R.outputEncoding=THREE.sRGBEncoding;
 const sc=new THREE.Scene();R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -380,14 +382,19 @@ function strip(geo,s){
  geo.setIndex(out);
 }
 const ready=(async()=>{const L=new THREE.GLTFLoader(),g=u=>new Promise((a,b)=>L.load(u,x=>{let m;x.scene.traverse(o=>{if(o.isMesh&&!m)m=o});a(m)},null,()=>b(new Error('manca il file '+decodeURI(u)))));
- const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);[GM.moto,GM.wheelM]=await Promise.all([g('Fujiko.glb'),g('RUOTA%20Fujiko.glb').catch(()=>g('RUOTA_Fujiko.glb'))]);GM.lupin=a;GM.zen=b;GM.wheel=w;SPEC.forEach(S=>S.bike||strip(GM[S.f].geometry,S));})();
+ const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);[GM.moto,GM.wheelM]=await Promise.all([g('Fujiko.glb'),g('RUOTA%20Fujiko.glb').catch(()=>g('RUOTA_Fujiko.glb'))]);GM.lupin=a;GM.zen=b;GM.wheel=w;GM.chiara=await g('chiara_conan.glb').catch(()=>null);if(GM.chiara)GM.chiara.geometry.rotateY(Math.PI/2);else CARS.length=3;SPEC.forEach(S=>S.bike||strip(GM[S.f].geometry,S));})();
 const glow=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);
  g.addColorStop(0,'rgba(255,170,50,1)');g.addColorStop(.35,'rgba(255,120,0,.45)');g.addColorStop(1,'rgba(255,100,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 function mkCar(p,i){
  const S=SPEC[p.car],root=new THREE.Group(),body=new THREE.Group(),tip=new THREE.Group();root.add(tip);tip.add(body);
  body.add(new THREE.Mesh(GM[S.f].geometry,GM[S.f].material));
  const wheels=[];
- if(S.bike)for(const fr of [1,0]){const piv=new THREE.Group(),spin=new THREE.Group(),m=new THREE.Mesh(GM.wheelM.geometry,GM.wheelM.material),y=fr?S.yf:S.yr;
+ if(S.hubs){const sm=new THREE.MeshStandardMaterial({color:0xd8d8d8,metalness:.7,roughness:.3});
+  for(const h of S.hubs){const piv=new THREE.Group(),spin=new THREE.Group(),L=h.r*.86;
+   for(const sd of [-1,1]){const cap=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.012,14),sm);cap.rotation.z=Math.PI/2;cap.position.x=sd*S.sw;spin.add(cap);
+    for(let k=0;k<3;k++){const g=new THREE.Group(),bar=new THREE.Mesh(new THREE.BoxGeometry(.01,L,.016),sm);bar.position.y=L/2;g.add(bar);g.position.x=sd*S.sw;g.rotation.x=k*Math.PI*2/3;spin.add(g)}}
+   piv.add(spin);piv.position.set(0,h.y,h.z);body.add(piv);wheels.push({piv,spin,fr:0,y:h.y,lock:1})}}
+ else if(S.bike)for(const fr of [1,0]){const piv=new THREE.Group(),spin=new THREE.Group(),m=new THREE.Mesh(GM.wheelM.geometry,GM.wheelM.material),y=fr?S.yf:S.yr;
   m.scale.setScalar(fr?S.df:S.dr);m.rotation.y=Math.PI/2;spin.add(m);piv.add(spin);piv.position.set(0,y,fr?S.zf:S.zr);body.add(piv);wheels.push({piv,spin,fr,y});}
  else for(const sx of [-1,1])for(const fr of [1,0]){
   const piv=new THREE.Group(),spin=new THREE.Group(),m=new THREE.Mesh(GM.wheel.geometry,GM.wheel.material);
@@ -504,7 +511,7 @@ function step(c,u,dt){
  c.body.rotation.set(-c.pitch,0,c.lean);
  c.body.position.set(px-(px*cs-py*sn),py-(px*sn+py*cs)+c.sq/(c.S.k||CARL),0);
  flipStep(c,dt);
- c.wheels.forEach(w=>{w.piv.position.y=w.y-(c.air?.02:c.sq/(c.S.k||CARL));w.spin.rotation.x=c.spinA;if(w.fr)w.piv.rotation.y=c.st;});
+ c.wheels.forEach(w=>{if(!w.lock)w.piv.position.y=w.y-(c.air?.02:c.sq/(c.S.k||CARL));w.spin.rotation.x=c.spinA;if(w.fr)w.piv.rotation.y=c.st;});
 }
 const FV=new V3(),FV2=new V3();
 function camStep(c,dt){
@@ -648,7 +655,7 @@ function mkGroup(t,gaps,sides,z0){const g={t,trail:[],odo:0};resetTrail(g);
 /* ===== SCIAME DI POLIZIA: 6 auto dietro il capo e 4 dietro Fujiko ===== */
 function mkCops(){boss=cars.find(c=>c.p.car===1)||cars[0];GRP.length=0;
  GRP.push(mkGroup(boss,[3,6,9,13,-5,16],[-5,5,-2.5,2.5,6,-6],7));
- const fu=cars.find(c=>c.p.car===2);if(fu&&fu!==boss)GRP.push(mkGroup(fu,[5,9,13,18],[-4,4,-2,2.5],20));
+ cars.filter(c=>c.S.bike&&c!==boss).forEach(fu=>GRP.push(mkGroup(fu,[5,9,13,18],[-4,4,-2,2.5],20)));
  cops=GRP.flatMap(g=>g.cops)}
 function copInput(c,dt){const B=c.g.t,TRAIL=c.g.trail,odo=c.g.odo;
  const fx=Math.sin(B.yaw),fz=Math.cos(B.yaw);c.gap=c.base+Math.sin(performance.now()*.0004+c.side)*8;
@@ -724,7 +731,7 @@ const osc=(type,dest,f=100)=>{const o=AC.createOscillator();o.type=type;o.freque
 const gain=(v,dest)=>{const g=AC.createGain();g.gain.value=v;g.connect(dest);return g};
 function voice(c){const lupin=c.p.car===0,a={vol:gain(0,master)};
  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=lupin?900:500;lp.connect(a.vol);
- if(lupin||c.p.car===2){ /* bicilindrico della 500: scoppiettante */
+ if(lupin||c.S.bike){ /* bicilindrico della 500: scoppiettante */
   const am=gain(.6,lp);a.o1=osc('square',am);a.o2=osc('sawtooth',am);a.lfo=osc('square',gain(.4,am.gain),14)}
  else{ /* polizia: rombo pieno, uguale per tutte */
   a.o1=osc('sawtooth',lp);a.o2=osc('triangle',lp);a.sg=gain(0,master);a.si=osc('triangle',a.sg,466)}
@@ -734,7 +741,7 @@ function soundStep(T){if(!AC)return;const n=cops.length+1,set=(p,v)=>p.setTarget
   const d=Math.min(...cars.map(q=>Math.hypot(q.x-c.x,q.z-c.z))),near=player?1:1/(1+Math.min(...cars.map(q=>Math.hypot(q.x-c.x,q.z-c.z)))/10);
   /* giri del motore con cambi di marcia */
   const v=Math.abs(c.vf),gear=Math.min(3,v/14|0),rpm=c.air?.95:Math.min(1,.2+(v-gear*14)/18+gear*.06);
-  const f=c.p.car===2?65+rpm*180:lupin?38+rpm*75:48+rpm*95;set(a.o1.frequency,f);set(a.o2.frequency,lupin?f*1.51:f*.5);if(a.lfo)set(a.lfo.frequency,f*.33);
+  const f=c.S.bike?65+rpm*180:lupin?38+rpm*75:48+rpm*95;set(a.o1.frequency,f);set(a.o2.frequency,lupin?f*1.51:f*.5);if(a.lfo)set(a.lfo.frequency,f*.33);
   set(a.vol.gain,(player?(lupin?.075:.09):.045*near));
   if(a.sg){const hi=((T+i*.07)%1.3)<.65;a.si.frequency.setTargetAtTime(hi?622:466,AC.currentTime,.02);set(a.sg.gain,player?.03:.075*near/Math.sqrt(n))}
   if(skidBuf){if(!a.sk){a.sk=gain(0,master);const src=AC.createBufferSource();src.buffer=skidBuf;src.loop=true;src.loopStart=.1;src.loopEnd=1.45;src.playbackRate.value=.93+Math.random()*.14;src.connect(a.sk);src.start(0,Math.random())}
@@ -744,7 +751,7 @@ function mkArrow(){const e=document.createElement('div');
  e.style.cssText='position:fixed;z-index:6;transform:translateX(-50%);text-align:center;pointer-events:none;font:700 15px system-ui;color:#fff;text-shadow:0 1px 4px #000';
  e.innerHTML='<svg width="54" height="54" viewBox="-27 -27 54 54" style="display:block;margin:auto"><path d="M0,-23 L17,17 L0,8 L-17,17 Z" stroke="#17181c" stroke-width="3"/></svg><span></span>';document.body.appendChild(e);return e}
 function arrows(L){const dir=new V3();
- cars.forEach((c,i)=>{const tg=cars.find(q=>q.p.car===(c.p.car===0?2:0)),items=[];
+ cars.forEach((c,i)=>{const tg=c.p.car===0?cars.find(q=>q.S.bike):cars.find(q=>q.p.car===0),items=[];
   if(tg&&tg!==c)items.push(['arrow',tg.x,tg.z,CARS[tg.p.car][0],CARS[tg.p.car][1]]);
   items.push(['carrow',CITY.x,CITY.z,'Città','#7fd1ff']);
   c.cam.getWorldDirection(dir);const mh=Math.min(L.cw*.46,L.ch*.8,480)*.3,ca=Math.atan2(dir.x,dir.z);
@@ -753,13 +760,19 @@ function arrows(L){const dir=new V3();
    e.style.display='';e.firstChild.firstChild.setAttribute('fill',col);
    e.style.left=((i%L.cols)+.5)*L.cw+(n-(items.length-1)/2)*110+'px';e.style.top=Math.floor(i/L.cols)*L.ch+mh+28+'px';
    e.firstChild.style.transform='rotate('+(-rel)+'rad)';e.lastChild.textContent=nm+' '+Math.round(Math.hypot(x-c.x,z-c.z))+' m'})});}
+/* ===== PROVE: F = contatore fps, 1 = spegne/accende lo specchietto, 2 = spegne/accende le ombre ===== */
+const DBG={nomirror:0},FPS=document.createElement('div');FPS.style.cssText='position:fixed;right:10px;bottom:8px;z-index:8;font:700 14px system-ui;color:#ff0;text-shadow:0 1px 3px #000;pointer-events:none;display:none';document.body.appendChild(FPS);
+let fpsN=0,fpsT=0;
+addEventListener('keydown',e=>{if(e.code==='KeyF')FPS.style.display=FPS.style.display?'':'none';
+ if(e.code==='Digit1'){DBG.nomirror^=1;R.setClearColor(0x000000);}
+ if(e.code==='Digit2'){sun.castShadow=!sun.castShadow;sc.traverse(o=>{if(o.material){[].concat(o.material).forEach(m=>m.needsUpdate=true)}})}});
 let t0=0,frame=0,slow=0,count=0;
 /* se il computer arranca abbasso da solo la qualità: prima la risoluzione, poi le ombre */
 function guard(ms){if(ms>250)return;slow+=ms;if(++count<120)return;const avg=slow/count;slow=count=0;if(avg<26)return;
  const pr=R.getPixelRatio();if(pr>.75){R.setPixelRatio(Math.max(.75,pr-.25));R._w=0}else if(sun.castShadow)sun.castShadow=false;else VIEW=Math.max(300,VIEW-100);}
 function loop(t){requestAnimationFrame(loop);
  const ms=t-t0,dt=Math.min(.033,ms/1000||0);t0=t;if(!cars.length)return;frame++;guard(ms);
- const T=t/1000,ph=Math.sin(T*14);
+ const T=t/1000,ph=Math.sin(T*14);fpsN++;if(t-fpsT>500){FPS.textContent=Math.round(fpsN*1000/(t-fpsT))+' fps'+(DBG.nomirror?' · specchietto OFF':'')+(sun.castShadow?'':' · ombre OFF');fpsN=0;fpsT=t}
  copsStep(dt);bumpCars();
  const flash=c=>c.lamps.forEach((l,k)=>{const a=k?Math.max(0,-ph):Math.max(0,ph);l.sp.material.opacity=a;l.sp.scale.setScalar(.35+.3*a);l.core.material.opacity=a;});cops.forEach(flash);
  cars.forEach((c,i)=>{step(c,over?{steer:0,gas:0,brake:c.vf>1?1:0}:c.p.input(),dt);camStep(c,dt);
@@ -768,7 +781,7 @@ function loop(t){requestAnimationFrame(loop);
  updateLeaves(dt);updateDust(dt);updateDeb(dt);updateHouses(dt);
  const L=layout();soundStep(T);arrows(L);if(R._w!==L.W||R._h!==L.H){R.setSize(L.W,L.H);R._w=L.W;R._h=L.H;}R.setScissorTest(true);
  cars.forEach((c,i)=>{const x=(i%L.cols)*L.cw,y=L.H-(Math.floor(i/L.cols)+1)*L.ch;
-  c.cam.aspect=L.cw/L.ch;c.cam.updateProjectionMatrix();R.setViewport(x,y,L.cw,L.ch);R.setScissor(x,y,L.cw,L.ch);around(c,c.cam);cull(c.cam,VIEW,0);dMat.uniforms.k.value=L.ch*R.getPixelRatio()*.8;R.render(sc,c.cam);mirror(c,x,y,L.cw,L.ch);});
+  c.cam.aspect=L.cw/L.ch;c.cam.updateProjectionMatrix();R.setViewport(x,y,L.cw,L.ch);R.setScissor(x,y,L.cw,L.ch);around(c,c.cam);cull(c.cam,VIEW,0);dMat.uniforms.k.value=L.ch*R.getPixelRatio()*.8;R.render(sc,c.cam);if(!DBG.nomirror)mirror(c,x,y,L.cw,L.ch);});
 }
 requestAnimationFrame(loop);
 Lobby.start(async function(pl){audioStart();const m=document.createElement('div');m.textContent='Carico le auto…';m.style.cssText='position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#10131a;color:#fff;font:24px system-ui;z-index:9';document.body.appendChild(m);
