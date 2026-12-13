@@ -80,7 +80,7 @@ function step2b(i){
 }
 function step3(i){
  const taken=players.map(p=>p.car);
- show('<h2>'+esc(players[i].name)+': scegli la macchina</h2><div class="grid">'+CARS.map((c,k)=>'<button class="car" data-k="'+k+'"'+''+'><i style="background:'+c[1]+'"></i>'+c[0]+'</button>').join('')+'</div>');
+ show('<h2>'+esc(players[i].name)+': scegli la macchina</h2><div class="grid">'+CARS.map((c,k)=>'<button class="car" data-k="'+k+'"'+''+'><i style="background:'+c[1]+'"></i>'+c[0]+'</button>').join('')+'</div>'+(window.CHIARA_ERR&&CARS.length<4?'<p style="opacity:.75;font-size:13px;margin-top:12px">⚠ Chiara non disponibile: '+esc(window.CHIARA_ERR)+'</p>':''));
  L.querySelectorAll('.car').forEach(b=>b.onclick=()=>{players[i].car=+b.dataset.k;i+1<N?step3(i+1):step4()});
 }
 function step4(){
@@ -382,7 +382,7 @@ function strip(geo,s){
  geo.setIndex(out);
 }
 const ready=(async()=>{const L=new THREE.GLTFLoader(),g=u=>new Promise((a,b)=>L.load(u,x=>{let m;x.scene.traverse(o=>{if(o.isMesh&&!m)m=o});a(m)},null,()=>b(new Error('manca il file '+decodeURI(u)))));
- const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);[GM.moto,GM.wheelM]=await Promise.all([g('Fujiko.glb'),g('RUOTA%20Fujiko.glb').catch(()=>g('RUOTA_Fujiko.glb'))]);GM.lupin=a;GM.zen=b;GM.wheel=w;GM.chiara=await g('chiara_conan.glb').catch(()=>null);if(GM.chiara)GM.chiara.geometry.rotateY(Math.PI/2);else CARS.length=3;SPEC.forEach(S=>S.bike||strip(GM[S.f].geometry,S));})();
+ const [a,b,w]=await Promise.all([g('lupin.glb'),g('zenigata.glb'),g('ruote.glb')]);[GM.moto,GM.wheelM]=await Promise.all([g('Fujiko.glb'),g('RUOTA%20Fujiko.glb').catch(()=>g('RUOTA_Fujiko.glb'))]);GM.lupin=a;GM.zen=b;GM.wheel=w;GM.chiara=await g('chiara+conan.glb').catch(()=>g('chiara%2Bconan.glb')).catch(()=>g('chiara_conan.glb')).catch(()=>g('chiara%20conan.glb')).catch(e=>{window.CHIARA_ERR='non riesco a caricare chiara+conan.glb (controlla che sia nella stessa cartella di index.html e che il nome sia identico)';console.warn(window.CHIARA_ERR);return null});if(GM.chiara)GM.chiara.geometry.rotateY(Math.PI/2);else CARS.length=3;SPEC.forEach(S=>S.bike||strip(GM[S.f].geometry,S));})();
 const glow=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);
  g.addColorStop(0,'rgba(255,170,50,1)');g.addColorStop(.35,'rgba(255,120,0,.45)');g.addColorStop(1,'rgba(255,100,0,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
 function mkCar(p,i){
