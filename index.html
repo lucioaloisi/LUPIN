@@ -534,10 +534,10 @@ function camStep(c,dt){
  c.cam.position.set(px,Math.max((c.an.y+4)*(1-z)+(c.y+2.6)*z,H(px,pz)+2.2-z),pz);
  c.lk.lerp(new THREE.Vector3(c.x,c.y+1.5+.4*z,c.z),e(4+10*z));c.cam.lookAt(c.lk);
  /* la telecamera resta pigra, ma il pilota non esce MAI dall'inquadratura: se va verso i bordi, lo sguardo lo recupera */
- for(let n=0;n<5;n++){c.cam.updateMatrixWorld(true);const p=FV.set(c.x,c.y+1,c.z).applyMatrix4(c.cam.matrixWorldInverse);
+ for(let n=0;n<4;n++){c.cam.updateMatrixWorld(true);const p=FV.set(c.x,c.y+1,c.z).applyMatrix4(c.cam.matrixWorldInverse);
   if(p.z>-1.5)c.lk.set(c.x,c.y+1.2,c.z);
   else{const th=Math.tan(c.cam.fov*Math.PI/360),m=Math.max(Math.abs(p.x)/(-p.z)/(th*(c.cam.aspect||1))/.5,Math.abs(p.y)/(-p.z)/th/.55);
-   if(m<=1)break;c.lk.lerp(FV2.set(c.x,c.y+1.2,c.z),Math.min(1,1-1/m+.1))}
+   const f=cl((m-.8)/.5,0,1);if(f<=0)break;c.lk.lerp(FV2.set(c.x,c.y+1.2,c.z),f*f*(3-2*f)*.6)}
   c.cam.lookAt(c.lk)}
  c.cam.fov+=((62+Math.min(sp,60)*.25)*(1-z)+48*z-c.cam.fov)*e(3);
 }
